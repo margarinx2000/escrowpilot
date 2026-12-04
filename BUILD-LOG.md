@@ -77,3 +77,11 @@ REMAINING FOR SUBMISSION (not part of the build):
   Dec 7, 2026 00:00 EST.
 - A technical walkthrough video showing the app running (judges review
   codebase + live deployment + video).
+
+## Publication (4 Dec 2026, by the parent agent)
+- Public repo created: https://github.com/margarinx2000/escrowpilot
+- Pushed: master branch, all commits, via the VM SSH route.
+- GitHub Pages enabled (master / root). Verified live by direct fetch 4 Dec 12:43 WIB:
+  - https://margarinx2000.github.io/escrowpilot/ returns 200 (redirect page to ./app/)
+  - https://margarinx2000.github.io/escrowpilot/app/ serves the app (title "EscrowPilot - autonomous escrow for freelance deals")
+- Remaining for submission (deadline 7 Dec 12:00 WIB): technical walkthrough video (show to Mantri before upload) and the Devpost submission form.
