@@ -4,9 +4,17 @@
 // milestone and returns:
 // {
 //   pass: boolean,               // true only if every check passes
-//   checks: [{ criterion, pass, reason }],   // one entry per criterion
+//   checks: [{ criterion, pass, reason, measuredValue, requiredValue }],
 //   checkedAtISO
 // }
+//
+// measuredValue is what the check actually measured in the deliverable
+// (a word count, a file extension, the keywords found, elapsed days);
+// requiredValue is what the criterion demanded. The reasoning renderer
+// (reasoning.js) builds the agents' decision record from these two
+// fields, so explanations always quote real numbers, never invented
+// ones. Either field is null when a check cannot produce it (unknown
+// criterion type, or a deadline with no usable timestamps).
 //
 // deliverable = { text, fileName, fileSizeBytes, submittedAtISO }
 //
@@ -49,6 +57,8 @@ function checkMinWords(criterion, deliverable) {
   return {
     criterion,
     pass,
+    measuredValue: count,
+    requiredValue: criterion.value,
     reason: pass
       ? `Word count ${count} meets the minimum of ${criterion.value}`
       : `Word count ${count} is below the minimum of ${criterion.value}`,
@@ -74,7 +84,13 @@ function checkRequiredKeywords(criterion, deliverable) {
         ? `None of the required keywords found. Expected at least one of: ${words.join(', ')}`
         : `Missing required keyword(s): ${missing.join(', ')} (required: ${words.join(', ')})`;
   }
-  return { criterion, pass, reason };
+  return {
+    criterion,
+    pass,
+    measuredValue: found.length ? found.join(', ') : 'none of the required words',
+    requiredValue: words.join(', '),
+    reason,
+  };
 }
 
 function checkFileTypes(criterion, deliverable) {
@@ -84,6 +100,8 @@ function checkFileTypes(criterion, deliverable) {
   return {
     criterion,
     pass,
+    measuredValue: ext ? `.${ext}` : '(none)',
+    requiredValue: allowed.join(', '),
     reason: pass
       ? `File type .${ext} is one of the promised types: ${allowed.join(', ')}`
       : `File type ${ext ? '.' + ext : '(none)'} is not in the promised types: ${allowed.join(', ')}`,
@@ -97,6 +115,8 @@ function checkDeadlineDays(criterion, deliverable, deal) {
     return {
       criterion,
       pass: false,
+      measuredValue: null,
+      requiredValue: criterion.value,
       reason: 'Deadline cannot be checked: missing deal start or submission time',
     };
   }
@@ -106,6 +126,8 @@ function checkDeadlineDays(criterion, deliverable, deal) {
   return {
     criterion,
     pass,
+    measuredValue: shown,
+    requiredValue: criterion.value,
     reason: pass
       ? `Delivered ${shown} day(s) after the deal started, within the ${criterion.value} day deadline`
       : `Delivered ${shown} day(s) after the deal started, past the ${criterion.value} day deadline`,
@@ -118,6 +140,8 @@ function checkMinSections(criterion, deliverable) {
   return {
     criterion,
     pass,
+    measuredValue: count,
+    requiredValue: criterion.value,
     reason: pass
       ? `Section count ${count} meets the minimum of ${criterion.value}`
       : `Section count ${count} is below the minimum of ${criterion.value}`,
@@ -141,6 +165,8 @@ export function verify(milestone, deliverable, deal) {
       return {
         criterion,
         pass: false,
+        measuredValue: null,
+        requiredValue: null,
         reason: `Unknown criterion type "${criterion.type}" cannot be verified`,
       };
     }
