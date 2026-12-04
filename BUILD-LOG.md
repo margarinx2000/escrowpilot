@@ -85,3 +85,68 @@ REMAINING FOR SUBMISSION (not part of the build):
   - https://margarinx2000.github.io/escrowpilot/ returns 200 (redirect page to ./app/)
   - https://margarinx2000.github.io/escrowpilot/app/ serves the app (title "EscrowPilot - autonomous escrow for freelance deals")
 - Remaining for submission (deadline 7 Dec 12:00 WIB): technical walkthrough video (show to Mantri before upload) and the Devpost submission form.
+
+## Upgrade (4 Dec 2026): negotiation + visible reasoning
+
+Goal: a stronger entry for a single-winner judged field, without
+breaking what worked. Two upgrades, eight commits:
+
+1. Agent negotiation before funding (the missing multi-agent moment).
+   - dealAgent.js: drafts. Templates now declare a soft term
+     (logo/article: revision rounds; landing page/data entry/generic:
+     deadline days) with deterministic opening asks. draftFromTemplate /
+     draftFromBrief produce plain-data drafts; createDealFromDraft
+     builds the deal from a draft plus agreed terms; the old create
+     functions route through drafts with unchanged outputs.
+   - negotiation.js: step-driven Negotiation class + runNegotiation.
+     Seller opens at draft +10% citing the scope counts (milestones,
+     acceptance checks), buyer counters at draft -5% citing the budget,
+     both concede through midpoints, seller settles at the brief price
+     with the middle term value in round 3. Bounds [draft -10%,
+     draft +10%] hold by construction (offers clamped). The agreed
+     price becomes the deal total exactly; the agreed term becomes the
+     deal deadline or its revisionRounds. No vault states added.
+   - orchestrator.js: createFromNegotiation logs the transcript under
+     the new deal's id (5 negotiation_offer events, 1
+     negotiation_agreed, then deal_created) and stores the record on
+     deal.negotiation. negotiateFromTemplate / negotiateFromBrief run
+     the whole flow in one call.
+   - seed.js: loadSeedDeals now drafts and negotiates both demo deals,
+     so the haggling is in their timelines from the first click.
+     Totals stay $600 / $300 (the seller settles at the brief price);
+     the landing-page deadline term moves 14 -> 15 days.
+   - ui.js: creating a deal opens a negotiation panel (step through
+     offers or auto-run, then create on the agreed terms); deal detail
+     shows the stored transcript; the guided happy path opens with the
+     negotiation step.
+
+2. Visible agent reasoning (the decision record).
+   - verifier.js: every check result now also carries measuredValue
+     and requiredValue (word/section counts, file extension, keywords
+     found, elapsed days). Reasons and verdicts unchanged.
+   - reasoning.js: explainMilestoneSplit (real amounts/percentages and
+     where the money's weight sits), explainCheck /
+     explainVerifierReport (measured vs required per check, with
+     spare/shortfall arithmetic), explainArbiter (failed-check count,
+     deadline outcome, amount at stake, resolution shares),
+     agentActivityForDeal. Rendered in the deal detail as the "Agent
+     activity" feed. Older persisted reports without measured fields
+     fall back to the verifier's reason text.
+
+Verification after the upgrade:
+- `node tests/run-tests.mjs`: 127 tests, 127 passed, 0 failed (the
+  original 68 untouched and passing, plus 59 new: negotiation
+  convergence within 3 rounds for every template, bounds across a
+  price sweep including odd cents and $1, determinism, step-driven ==
+  run-to-completion, agreed price feeding the deal exactly,
+  orchestrator log order; verifier measured/required fields and the
+  reasoning renderers quoting real values; agent activity coverage).
+- `node tests/e2e.mjs`: PASSED, extended with negotiation assertions
+  (demo deal carries its negotiation record, deadline term moved
+  14 -> 15, 6 negotiation events precede deal_created). Happy path
+  still ends RELEASED with buyer $0 / escrow $0 / seller $600; dispute
+  split still $75 / $75 with $150 untouched in escrow.
+- Headless UI smoke (DOM stub): negotiation panel renders with the
+  bounds, stepping shows the seller's opening offer, agreement line
+  and create button appear, the created deal carries deadline 15, and
+  the detail shows the transcript and Agent activity feed.
