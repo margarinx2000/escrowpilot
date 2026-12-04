@@ -1,0 +1,1 @@
+{"description":"EscrowPilot - autonomous escrow agents for freelance deals. Plain Node/JavaScript, no dependencies.","name":"escrowpilot","private":true,"scripts":{"e2e":"node tests/e2e.mjs","test":"node tests/run-tests.mjs"},"type":"module","version":"1.0.0"}
