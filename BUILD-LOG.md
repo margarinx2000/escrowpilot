@@ -150,3 +150,9 @@ Verification after the upgrade:
   bounds, stepping shows the seller's opening offer, agreement line
   and create button appear, the created deal carries deadline 15, and
   the detail shows the transcript and Agent activity feed.
+- Upgrade pushed 4 Dec 2026 (8 commits, e95b0b8..f2460a4 plus this
+  record). Live verification by direct fetch after the Pages
+  redeploy: /app/ serves the new meta description ("negotiate the
+  escrow terms"), the live js/ui.js contains the negotiation panel
+  ("Auto-run negotiation") and the "Agent activity" feed, and
+  js/negotiation.js and js/reasoning.js both serve with HTTP 200.
