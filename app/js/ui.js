@@ -10,12 +10,26 @@
 //   balances  - buyer available / escrow held / seller earned for the
 //               selected deal (or totals across deals)
 //   create    - new deal form (template or free-form brief)
+//   negotiate - while a draft is pending: the buyer/seller negotiation
+//               panel, step-through or auto-run, then create the deal
 //   deals     - deal list next to the selected deal's detail
-//   detail    - milestones with criteria, deliverable form, verifier
-//               report, dispute and arbiter panel
+//   detail    - the deal's negotiation transcript, milestones with
+//               criteria, deliverable form, verifier report, dispute
+//               and arbiter panel, and the Agent activity feed (the
+//               agents' decision record, from reasoning.js)
 //   timeline  - the append-only event log for the selected deal
 
 import { listTemplates, describeCriterion } from './dealAgent.js';
+import { Negotiation } from './negotiation.js';
+import { agentActivityForDeal } from './reasoning.js';
+
+export function termPhrase(kind, value) {
+  if (kind === 'deadlineDays') return value === 1 ? '1 day' : `${value} days`;
+  if (kind === 'revisions') {
+    return value === 1 ? '1 revision round' : `${value} revision rounds`;
+  }
+  return `${value}`;
+}
 
 export function escapeHtml(value) {
   return String(value == null ? '' : value)
@@ -41,6 +55,9 @@ export class AppUI {
     this.selectedDealId = null;
     this.status = 'Load the demo deals, or create a deal of your own below.';
     this.running = false;
+    this.pendingDraft = null;
+    this.pendingNegotiation = null;
+    this.negotiating = false;
   }
 
   get selectedDeal() {
@@ -66,7 +83,7 @@ export class AppUI {
       <div class="header-inner">
         <div>
           <h1>EscrowPilot</h1>
-          <p class="tagline">Autonomous escrow for freelance deals: an agent writes the terms, a verifier checks the delivery, an arbiter settles disputes.</p>
+          <p class="tagline">Autonomous escrow for freelance deals: buyer and seller agents negotiate the terms, a verifier checks the delivery, an arbiter settles disputes.</p>
         </div>
         <div class="role-switcher" role="group" aria-label="Acting role">
           <span class="role-label">Acting as</span>
@@ -131,6 +148,86 @@ export class AppUI {
           </label>
           <button type="submit" class="primary">Create deal</button>
         </form>
+      </section>`;
+  }
+
+  // The negotiation transcript as alternating buyer/seller messages.
+  // Used by the live negotiation panel and by the record kept on a
+  // created deal.
+  transcriptHtml(transcript) {
+    if (!transcript || !transcript.length) {
+      return '<p class="muted">No offers yet. Step through the exchange or auto-run it.</p>';
+    }
+    const rows = transcript
+      .map(
+        (e) => `
+        <div class="msg msg-${e.side} ${e.kind === 'accept' ? 'msg-accept' : ''}">
+          <div class="msg-head">
+            <span class="msg-side">${e.side === 'seller' ? 'Seller agent' : 'Buyer agent'}${e.kind === 'accept' ? ' - accepts' : ''}</span>
+            <span class="msg-offer">Round ${e.round}: ${money(e.priceCents)} - ${escapeHtml(termPhrase(e.termKind, e.termValue))}</span>
+          </div>
+          <p>${escapeHtml(e.reason)}</p>
+        </div>`
+      )
+      .join('');
+    return `<div class="transcript">${rows}</div>`;
+  }
+
+  negotiationPanelHtml() {
+    if (!this.pendingDraft || !this.pendingNegotiation) return '';
+    const draft = this.pendingDraft;
+    const negotiation = this.pendingNegotiation;
+    const agreed = negotiation.agreed;
+    return `
+      <section class="panel negotiation" aria-label="Negotiation">
+        <h2>Negotiation: ${escapeHtml(draft.title)}</h2>
+        <p class="muted">The draft proposes ${money(draft.priceCents)} with ${escapeHtml(termPhrase(draft.softTerm.kind, draft.softTerm.draftValue))} (${escapeHtml(draft.softTerm.label)}). The seller's floor is ${money(negotiation.bounds.floorCents)} and the buyer's ceiling is ${money(negotiation.bounds.ceilingCents)}. No deal exists until you create it on the agreed terms.</p>
+        ${this.transcriptHtml(negotiation.transcript)}
+        ${
+          agreed
+            ? `<p class="agreed">Agreed: <strong>${money(agreed.priceCents)}</strong> with ${escapeHtml(termPhrase(agreed.termKind, agreed.termValue))}, after ${agreed.rounds} round(s).</p>`
+            : ''
+        }
+        <div class="actions">
+          <button type="button" id="neg-step" ${agreed || this.negotiating ? 'disabled' : ''}>Next offer</button>
+          <button type="button" id="neg-auto" ${agreed || this.negotiating ? 'disabled' : ''}>Auto-run negotiation</button>
+          ${agreed ? '<button type="button" id="neg-create" class="primary">Create deal on these terms</button>' : ''}
+          <button type="button" id="neg-discard">Discard draft</button>
+        </div>
+      </section>`;
+  }
+
+  // The negotiation record kept on a created deal, shown in its detail.
+  negotiationRecordHtml(deal) {
+    if (!deal.negotiation) return '';
+    const n = deal.negotiation;
+    return `
+      <section class="negotiation-record">
+        <h3>Negotiation</h3>
+        <p class="muted">Before this deal existed, the buyer and seller agents negotiated: agreed <strong>${money(n.agreedPriceCents)}</strong> with ${escapeHtml(termPhrase(n.termKind, n.termValue))} after ${n.rounds} round(s), between the seller's floor of ${money(n.floorCents)} and the buyer's ceiling of ${money(n.ceilingCents)}.</p>
+        ${this.transcriptHtml(n.transcript)}
+      </section>`;
+  }
+
+  // The agents' decision record for the selected deal, rendered from
+  // the real values by reasoning.js.
+  activityHtml(deal) {
+    const entries = agentActivityForDeal(deal);
+    if (!entries.length) return '';
+    const rows = entries
+      .map(
+        (e) => `
+        <li>
+          <span class="agent-badge">${escapeHtml(e.agent)}</span>
+          <span>${escapeHtml(e.text)}</span>
+        </li>`
+      )
+      .join('');
+    return `
+      <section class="activity">
+        <h3>Agent activity</h3>
+        <p class="muted">The agents' decision record, written from the values they actually computed.</p>
+        <ul class="activity-list">${rows}</ul>
       </section>`;
   }
 
@@ -261,12 +358,14 @@ export class AppUI {
           <span class="badge state-${deal.state}">${deal.state}</span>
         </div>
         <p class="muted">${escapeHtml(deal.description || '')}</p>
-        <p>Total ${money(deal.totalCents)} - deadline ${deal.deadlineDays} days - buyer: ${escapeHtml(deal.buyer)} - seller: ${escapeHtml(deal.seller)} - template: ${escapeHtml(deal.templateId)}</p>
+        <p>Total ${money(deal.totalCents)} - deadline ${deal.deadlineDays} days${deal.revisionRounds != null ? ` - ${deal.revisionRounds} revision round(s) included` : ''} - buyer: ${escapeHtml(deal.buyer)} - seller: ${escapeHtml(deal.seller)} - template: ${escapeHtml(deal.templateId)}</p>
+        ${this.negotiationRecordHtml(deal)}
         <div class="actions">
           <button type="button" data-action="fund" ${deal.state === 'CREATED' ? '' : 'disabled'}>Fund deal (buyer)</button>
           <button type="button" data-action="start" ${deal.state === 'FUNDED' ? '' : 'disabled'}>Start work (seller)</button>
         </div>
         ${milestones}
+        ${this.activityHtml(deal)}
       </section>
       ${this.arbiterHtml(deal)}`;
   }
@@ -304,6 +403,7 @@ export class AppUI {
       </section>
       ${this.balancesHtml()}
       ${this.createFormHtml()}
+      ${this.negotiationPanelHtml()}
       <div class="columns">
         <div class="col-list">${this.dealListHtml()}</div>
         <div class="col-detail">${this.dealDetailHtml()}</div>
@@ -326,22 +426,36 @@ export class AppUI {
         const brief = String(data.get('brief') || '').trim();
         const totalDollars = Number(data.get('totalDollars')) || 500;
         const deadlineDays = Number(data.get('deadlineDays')) || 14;
-        let deal;
+        let draft;
         if (brief) {
-          deal = this.orch.createFromBrief(brief, { totalDollars, deadlineDays, buyer: 'buyer', seller: 'seller' }, this.role);
-          this.setStatus(`Deal agent read your brief and created "${deal.title}" (${money(deal.totalCents)}, ${deal.deadlineDays} days, template: ${deal.templateId}). Fund it to begin.`);
+          draft = this.orch.draftFromBrief(brief, { totalDollars, deadlineDays, buyer: 'buyer', seller: 'seller' });
+          this.setStatus(`Deal agent read your brief and drafted "${draft.title}" (${money(draft.priceCents)}, ${draft.deadlineDays} days, template: ${draft.templateId}). The buyer and seller agents now negotiate it below.`);
         } else {
-          deal = this.orch.createFromTemplate(
+          draft = this.orch.draftFromTemplate(
             String(data.get('templateId')),
-            { title: String(data.get('title') || '').trim() || undefined, totalDollars, deadlineDays, buyer: 'buyer', seller: 'seller' },
-            this.role
+            { title: String(data.get('title') || '').trim() || undefined, totalDollars, deadlineDays, buyer: 'buyer', seller: 'seller' }
           );
-          this.setStatus(`Deal created: "${deal.title}" (${money(deal.totalCents)}). Fund it to begin.`);
+          this.setStatus(`Draft ready: "${draft.title}" (${money(draft.priceCents)}). The buyer and seller agents now negotiate the price and the ${draft.softTerm.label} below. No deal exists yet.`);
         }
-        this.selectedDealId = deal.id;
+        this.pendingDraft = draft;
+        this.pendingNegotiation = new Negotiation(draft);
         this.render();
       });
     }
+
+    const negStep = this.mainEl.querySelector('#neg-step');
+    if (negStep) negStep.addEventListener('click', () => this.stepNegotiation());
+    const negAuto = this.mainEl.querySelector('#neg-auto');
+    if (negAuto) negAuto.addEventListener('click', () => this.autoNegotiation());
+    const negCreate = this.mainEl.querySelector('#neg-create');
+    if (negCreate) negCreate.addEventListener('click', () => this.createFromPending());
+    const negDiscard = this.mainEl.querySelector('#neg-discard');
+    if (negDiscard) negDiscard.addEventListener('click', () => {
+      this.pendingDraft = null;
+      this.pendingNegotiation = null;
+      this.setStatus('Draft discarded. No deal was created.');
+      this.render();
+    });
 
     this.mainEl.querySelectorAll('[data-deal]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -416,11 +530,50 @@ export class AppUI {
     });
   }
 
+  stepNegotiation() {
+    if (!this.pendingNegotiation || this.pendingNegotiation.done) return;
+    this.pendingNegotiation.step();
+    if (this.pendingNegotiation.done) {
+      const a = this.pendingNegotiation.agreed;
+      this.setStatus(`The agents agreed: ${money(a.priceCents)} with ${termPhrase(a.termKind, a.termValue)}. Create the deal on these terms, or discard the draft.`);
+    }
+    this.render();
+  }
+
+  async autoNegotiation() {
+    if (this.negotiating || !this.pendingNegotiation) return;
+    this.negotiating = true;
+    try {
+      while (this.pendingNegotiation && !this.pendingNegotiation.done) {
+        this.pendingNegotiation.step();
+        this.render();
+        await sleep(650);
+      }
+      if (this.pendingNegotiation) {
+        const a = this.pendingNegotiation.agreed;
+        this.setStatus(`The agents agreed: ${money(a.priceCents)} with ${termPhrase(a.termKind, a.termValue)}. Create the deal on these terms, or discard the draft.`);
+      }
+    } finally {
+      this.negotiating = false;
+      this.render();
+    }
+  }
+
+  createFromPending() {
+    if (!this.pendingDraft || !this.pendingNegotiation || !this.pendingNegotiation.done) return;
+    const deal = this.orch.createFromNegotiation(this.pendingDraft, this.pendingNegotiation, this.role);
+    this.pendingDraft = null;
+    this.pendingNegotiation = null;
+    this.selectedDealId = deal.id;
+    this.setStatus(`Deal created on the negotiated terms: "${deal.title}" (${money(deal.totalCents)}). Fund it to begin.`);
+    this.render();
+  }
+
   async loadDemoDeals() {
     const { loadSeedDeals } = await import('./seed.js');
     const deals = loadSeedDeals(this.orch);
     this.selectedDealId = deals[0].id;
-    this.setStatus('Demo deals loaded: the Kopi Senja landing page (happy path) and the Evergreen logo (dispute path). Pick "Run the happy path" to watch the first one complete.');
+    this.setStatus('Demo deals loaded: the Kopi Senja landing page (happy path) and the Evergreen logo (dispute path). Each was negotiated by the agents first - the transcript is in its detail panel. Pick "Run the happy path" to watch the first one complete.');
     this.render();
     return deals;
   }
@@ -443,19 +596,25 @@ export class AppUI {
     }
     this.selectedDealId = deal.id;
     this.running = true;
+    let stepNo = 0;
     const step = async (text) => {
-      this.setStatus(text);
+      stepNo += 1;
+      this.setStatus(`Step ${stepNo}: ${text}`);
       this.render();
       await sleep(900);
     };
     try {
+      if (deal.negotiation && deal.state === 'CREATED') {
+        const n = deal.negotiation;
+        await step(`before any money moved, the buyer and seller agents negotiated this deal: agreed ${money(n.agreedPriceCents)} with ${termPhrase(n.termKind, n.termValue)} after ${n.rounds} rounds. The full transcript is in the deal detail below.`);
+      }
       if (deal.state === 'CREATED') {
         this.orch.fundDeal(deal.id, 'buyer');
-        await step(`Step 1 of 6: buyer funded "${deal.title}". ${money(deal.totalCents)} is held in escrow.`);
+        await step(`buyer funded "${deal.title}". ${money(deal.totalCents)} is held in escrow.`);
       }
       if (deal.state === 'FUNDED') {
         this.orch.startWork(deal.id, 'seller');
-        await step('Step 2 of 6: seller started work.');
+        await step('seller started work.');
       }
       for (const milestone of deal.milestones) {
         if (milestone.status === 'RELEASED') continue;

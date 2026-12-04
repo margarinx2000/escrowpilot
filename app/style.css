@@ -181,6 +181,39 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .arbiter { border-color: #fca311; background: #fffdf5; }
 
+.negotiation { border-color: #14213d; }
+.transcript { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.msg {
+  max-width: 88%;
+  border-radius: 10px;
+  padding: 8px 12px;
+  border: 1px solid #dde1e8;
+}
+.msg p { margin: 4px 0 0; }
+.msg-seller { align-self: flex-end; background: #eef1f7; border-color: #c9d4ea; }
+.msg-buyer { align-self: flex-start; background: #fdf6e3; border-color: #ecd9a0; }
+.msg-accept { border-color: #065f46; background: #d1fae5; }
+.msg-head { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; font-size: 13px; }
+.msg-side { font-weight: 700; }
+.msg-offer { color: #5a6478; }
+.agreed { font-weight: 600; }
+
+.negotiation-record { margin-top: 12px; }
+.negotiation-record h3 { margin-bottom: 6px; }
+
+.activity { margin-top: 16px; border-top: 1px dashed #dde1e8; padding-top: 12px; }
+.activity-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.activity-list li { display: flex; gap: 8px; align-items: baseline; }
+.agent-badge {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e3e7ee;
+  color: #333d52;
+}
+
 .timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .timeline li { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; border-bottom: 1px solid #eef0f4; padding-bottom: 8px; }
 .event-seq { font-weight: 700; color: #14213d; }
