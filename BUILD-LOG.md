@@ -60,3 +60,20 @@ theme AI agents / autonomous SaaS.
     total conserved, decision and rationale logged, deal back to
     IN_PROGRESS for the remaining milestone.
 - Stage 7: README.md written; this log completed.
+- Stage 8 (coordinator): root index.html redirect added so GitHub Pages
+  can serve the repo root and land visitors on app/ (Pages only serves
+  the root or /docs folder, and the app lives in app/). Tests re-run by
+  the coordinator after the final build commit: 68/68 unit tests pass,
+  e2e passes, working tree clean.
+
+REMAINING FOR SUBMISSION (not part of the build):
+- Create the public GitHub repo margarinx2000/escrowpilot and push this
+  history (gh CLI is not authenticated on this VM, so repo creation goes
+  through the GitHub web UI), then enable GitHub Pages on main / root.
+  Expected live demo URL: https://margarinx2000.github.io/escrowpilot/
+  (redirects to /app/).
+- Devpost submission form for Zyrelyx Global AI Hackathon (project name,
+  tagline, description, repo link, live demo link) before
+  Dec 7, 2026 00:00 EST.
+- A technical walkthrough video showing the app running (judges review
+  codebase + live deployment + video).
