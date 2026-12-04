@@ -33,6 +33,14 @@ console.log('\n=== Happy path: landing page for Kopi Senja ($600) ===');
   console.log(`created deal ${deal.id} "${deal.title}" state=${deal.state}`);
   console.log(`  balances: ${balancesLine(orch, deal)}`);
   assert('deal starts CREATED', deal.state === 'CREATED');
+  assert('demo deal was negotiated before it was created',
+    Boolean(deal.negotiation) && deal.negotiation.agreedPriceCents === 60000,
+    deal.negotiation ? `agreed ${deal.negotiation.agreedPriceCents}` : 'no negotiation record');
+  assert('negotiation moved the deadline term (14 draft days -> 15 agreed days)',
+    deal.negotiation.termValue === 15 && deal.deadlineDays === 15,
+    `term=${deal.negotiation.termValue} deadline=${deal.deadlineDays}`);
+  console.log('  negotiation transcript:');
+  for (const e of deal.negotiation.transcript) console.log(`    ${e.side} ${e.kind}: ${e.reason}`);
   assert('buyer starts with the full $600', orch.getBalances(deal.id).buyerAvailable === 60000);
 
   let r = orch.fundDeal(deal.id, 'buyer');
@@ -62,6 +70,15 @@ console.log('\n=== Happy path: landing page for Kopi Senja ($600) ===');
   const events = orch.getEvents(deal.id);
   console.log(`event log for this deal: ${events.length} events`);
   assert('every lifecycle step was logged', events.length >= 9, `${events.length} events`);
+  const negEvents = events.filter(
+    (e) => e.type === 'negotiation_offer' || e.type === 'negotiation_agreed'
+  );
+  assert('the negotiation is in the deal timeline (5 offers + 1 agreement)',
+    negEvents.length === 6, `${negEvents.length} negotiation events`);
+  assert('the negotiation precedes deal creation in the log',
+    events[0].type === 'negotiation_offer' &&
+      events.findIndex((e) => e.type === 'deal_created') >
+        events.findIndex((e) => e.type === 'negotiation_agreed'));
 }
 
 // ---------------------------------------------------------------- dispute path
