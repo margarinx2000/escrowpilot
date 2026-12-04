@@ -3,9 +3,16 @@
 // The Orchestrator holds the Store, one Ledger per deal, the verifier and
 // the arbiter, and routes every lifecycle action:
 //
-//   createDeal -> fundDeal -> startWork -> submitDeliverable
+//   negotiate -> createDeal -> fundDeal -> startWork -> submitDeliverable
 //              -> releaseMilestone            (happy path)
 //              -> openDispute -> resolveDispute (dispute path)
+//
+// Negotiation runs BEFORE the vault deal exists: the deal agent drafts
+// the terms, the buyer and seller agents haggle over the price and one
+// soft term (negotiation.js), and only the agreed terms become a deal.
+// Every offer is written into the event log under the new deal's id, so
+// the haggling is part of the deal's audit trail. The vault state
+// machine itself has no negotiation states and is untouched by this.
 //
 // Every action appends events to the log, and money only moves through
 // the vault ledger. Both the browser UI and the Node end-to-end test
@@ -15,7 +22,14 @@ import { Store } from './store.js';
 import { Ledger, transition, isLegalTransition } from './vault.js';
 import { verify as criteriaVerify, CriteriaVerifier } from './verifier.js';
 import { Arbiter } from './arbiter.js';
-import { createDealFromTemplate, createDealFromBrief } from './dealAgent.js';
+import {
+  createDealFromTemplate,
+  createDealFromBrief,
+  draftFromTemplate,
+  draftFromBrief,
+  createDealFromDraft,
+} from './dealAgent.js';
+import { runNegotiation } from './negotiation.js';
 
 export class Orchestrator {
   constructor(options) {
@@ -75,6 +89,64 @@ export class Orchestrator {
 
   createFromBrief(text, options, actor) {
     return this.registerDeal(createDealFromBrief(text, options || {}), actor);
+  }
+
+  // Draft builders: the proposed terms, before any negotiation or deal.
+  draftFromTemplate(templateId, options) {
+    return draftFromTemplate(templateId, options || {});
+  }
+
+  draftFromBrief(text, options) {
+    return draftFromBrief(text, options || {});
+  }
+
+  // Create a deal from a completed negotiation (a Negotiation instance
+  // or the result of runNegotiation). The transcript is logged first,
+  // under the new deal's id, so the deal's timeline reads: offers,
+  // agreement, then deal_created. The agreed record is stored on the
+  // deal (deal.negotiation) for the UI's negotiation panel.
+  createFromNegotiation(draft, negotiation, actor) {
+    if (!negotiation || !negotiation.agreed) {
+      throw new Error('createFromNegotiation: the negotiation has not reached an agreement');
+    }
+    const { agreed, transcript, bounds } = negotiation;
+    const deal = createDealFromDraft(draft, agreed);
+    if (!deal.id) deal.id = this.store.nextDealId();
+    deal.negotiation = {
+      agreedPriceCents: agreed.priceCents,
+      termKind: agreed.termKind,
+      termValue: agreed.termValue,
+      rounds: agreed.rounds,
+      floorCents: bounds.floorCents,
+      ceilingCents: bounds.ceilingCents,
+      transcript: transcript.map((e) => ({ ...e })),
+    };
+    for (const entry of transcript) {
+      this._log(
+        entry.kind === 'accept' ? 'negotiation_agreed' : 'negotiation_offer',
+        entry.side === 'seller' ? deal.seller : deal.buyer,
+        entry.reason,
+        {
+          dealId: deal.id,
+          round: entry.round,
+          priceCents: entry.priceCents,
+          termKind: entry.termKind,
+          termValue: entry.termValue,
+        }
+      );
+    }
+    return this.registerDeal(deal, actor);
+  }
+
+  // Draft, negotiate to completion, and create the deal in one call.
+  negotiateFromTemplate(templateId, options, actor) {
+    const draft = this.draftFromTemplate(templateId, options);
+    return this.createFromNegotiation(draft, runNegotiation(draft), actor);
+  }
+
+  negotiateFromBrief(text, options, actor) {
+    const draft = this.draftFromBrief(text, options);
+    return this.createFromNegotiation(draft, runNegotiation(draft), actor);
   }
 
   // Generic entry: accepts an already-built deal object.

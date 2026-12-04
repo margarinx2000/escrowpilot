@@ -8,8 +8,16 @@
 //    deliverable for milestone 1 fails verification three ways (wrong
 //    file type, missing required keyword, below the minimum word count),
 //    so it can be taken to a dispute and resolved by the arbiter.
+//
+// buildSeedDeals() returns the plain deal objects (used by the unit
+// tests). loadSeedDeals() is what the app runs: each deal is DRAFTED
+// and NEGOTIATED through the orchestrator first, so a judge opening a
+// demo deal sees the buyer/seller negotiation transcript in its
+// timeline and detail panel before any money moves. The negotiation
+// settles at the brief price, so the demo totals stay $600 and $300.
 
 import { createDealFromTemplate } from './dealAgent.js';
+import { runNegotiation } from './negotiation.js';
 
 function repeatSentence(sentence, times) {
   return Array(times).fill(sentence).join(' ');
@@ -97,9 +105,60 @@ export function buildSeedDeals() {
   ];
 }
 
-// Register both seed deals on an orchestrator. Returns the deals.
+const SEED_SPECS = [
+  {
+    key: 'happy',
+    templateId: 'landing-page',
+    options: {
+      title: 'Landing page for Kopi Senja coffee brand',
+      description:
+        'A one-page site for a small coffee brand: hero, story, menu, reviews and a simple checkout section.',
+      totalCents: 60000,
+      deadlineDays: 14,
+      buyer: 'buyer',
+      seller: 'seller',
+    },
+    demoDeliverables: () => ({
+      m1: {
+        text: HAPPY_M1_TEXT,
+        fileName: 'index.html',
+        fileSizeBytes: HAPPY_M1_TEXT.length,
+      },
+      m2: {
+        text: HAPPY_M2_TEXT,
+        fileName: 'index.html',
+        fileSizeBytes: HAPPY_M2_TEXT.length,
+      },
+    }),
+  },
+  {
+    key: 'dispute',
+    templateId: 'logo-design',
+    options: {
+      title: 'Logo design for Evergreen Studio',
+      description:
+        'A clean evergreen logo for a small design studio, delivered as vector and png files.',
+      totalCents: 30000,
+      deadlineDays: 10,
+      buyer: 'buyer',
+      seller: 'seller',
+    },
+    demoDeliverables: () => ({
+      m1: { ...FAILING_DELIVERABLE },
+    }),
+  },
+];
+
+// Load both seed deals onto an orchestrator the way a real deal is
+// born: draft, negotiate, then create on the agreed terms. The demo
+// deliverables are attached to the created deals. Returns the deals.
 export function loadSeedDeals(orchestrator) {
-  return buildSeedDeals().map(({ deal }) => orchestrator.registerDeal(deal, 'system'));
+  return SEED_SPECS.map((spec) => {
+    const draft = orchestrator.draftFromTemplate(spec.templateId, spec.options);
+    const deal = orchestrator.createFromNegotiation(draft, runNegotiation(draft), 'system');
+    deal.demoDeliverables = spec.demoDeliverables();
+    return deal;
+  });
 }
 
 export const SEED_TEXTS = { HAPPY_M1_TEXT, HAPPY_M2_TEXT, FAILING_DELIVERABLE };
